@@ -1,0 +1,26 @@
+{
+  "project": "Alpha 客户支持助手",
+  "owner": "企业 AI 平台团队",
+  "stage": "试点阶段",
+  "timeline": {
+    "kickoff": "2026-03-01",
+    "pilot_release": "2026-06-30",
+    "general_availability_target": "2026-09-15"
+  },
+  "success_metrics": [
+    "分流 25% 的重复客服工单",
+    "p95 回答延迟低于 3 秒",
+    "引用覆盖率高于 90%"
+  ],
+  "risks": [
+    "源文档质量较低",
+    "缺少充分证据时产生幻觉回答",
+    "记忆存储中缺少租户隔离"
+  ],
+  "budget_cny": 320000,
+  "stakeholders": {
+    "business": "客户成功团队",
+    "security": "信息安全办公室",
+    "engineering": "平台工程团队"
+  }
+}
