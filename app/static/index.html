@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Enterprise RAG Agent Knowledge Assistant</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark">EA</div>
+          <div>
+            <h1>Enterprise RAG</h1>
+            <p>Agent Knowledge Assistant</p>
+          </div>
+        </div>
+
+        <section class="panel auth-panel">
+          <div class="panel-head">
+            <h2>Account</h2>
+            <span id="authState" class="badge">Guest</span>
+          </div>
+          <input id="username" placeholder="username" autocomplete="username" />
+          <input id="password" placeholder="password" type="password" autocomplete="current-password" />
+          <div class="button-row">
+            <button id="registerBtn">Register</button>
+            <button id="loginBtn" class="primary">Login</button>
+            <button id="logoutBtn">Logout</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Documents</h2>
+            <span id="chunkCount" class="badge">0 chunks</span>
+          </div>
+          <input id="fileInput" type="file" multiple />
+          <div class="button-row">
+            <button id="uploadBtn">Upload</button>
+            <button id="buildBtn" class="primary">Build Index</button>
+          </div>
+        </section>
+
+        <section class="panel list-panel">
+          <div class="panel-head">
+            <h2>Conversations</h2>
+            <button id="refreshConversationsBtn" class="icon-btn">↻</button>
+          </div>
+          <div id="conversationList" class="list"></div>
+        </section>
+
+        <section class="panel list-panel">
+          <div class="panel-head">
+            <h2>Memories</h2>
+            <button id="refreshMemoriesBtn" class="icon-btn">↻</button>
+          </div>
+          <div class="memory-form">
+            <input id="memoryInput" placeholder="add long-term memory" />
+            <button id="addMemoryBtn">Add</button>
+          </div>
+          <div id="memoryList" class="list"></div>
+        </section>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <h2>Knowledge QA Console</h2>
+            <p id="statusLine">Ready</p>
+          </div>
+          <div class="controls">
+            <select id="modeSelect">
+              <option value="rag">RAG</option>
+              <option value="agent">Agent</option>
+            </select>
+            <select id="strategySelect">
+              <option value="semantic">semantic</option>
+              <option value="bm25">bm25</option>
+              <option value="hybrid">hybrid</option>
+              <option value="hybrid_rerank" selected>hybrid_rerank</option>
+            </select>
+            <button id="newConversationBtn">New</button>
+          </div>
+        </header>
+
+        <section id="chatWindow" class="chat-window"></section>
+
+        <form id="chatForm" class="composer">
+          <textarea id="messageInput" rows="3" placeholder="Ask about enterprise policies, incidents, projects, or run Agent tools..."></textarea>
+          <button class="send-btn" type="submit">Send</button>
+        </form>
+
+        <section class="inspector">
+          <div class="inspector-card">
+            <div class="panel-head">
+              <h2>Retrieval</h2>
+              <span id="confidenceBadge" class="badge">confidence 0</span>
+            </div>
+            <div id="sourceList" class="source-list"></div>
+          </div>
+          <div class="inspector-card">
+            <div class="panel-head">
+              <h2>Agent</h2>
+              <span id="answerStatus" class="badge">idle</span>
+            </div>
+            <pre id="toolLog">{}</pre>
+          </div>
+          <div class="inspector-card">
+            <div class="panel-head">
+              <h2>Evaluation</h2>
+              <button id="evaluateBtn" class="primary">Run</button>
+            </div>
+            <div id="evalResult" class="eval-grid"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

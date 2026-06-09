@@ -1,0 +1,6 @@
+question,answer,owner
+"How often are core databases backed up?","Core databases are backed up every six hours. The RPO is six hours and RTO is four hours.","IT Operations"
+"What approval is needed for expenses above 5000 CNY?","Expenses above 5000 CNY require department head approval.","Finance"
+"Can employees upload confidential documents to public AI tools?","No. Confidential documents must not be uploaded to public AI tools.","Information Security"
+"How many approvals does a pull request need?","A production pull request requires at least one approval and passing CI checks.","Engineering"
+"What is the Alpha project GA target?","The general availability target for Project Alpha is 2026-09-15.","Enterprise AI Platform Team"

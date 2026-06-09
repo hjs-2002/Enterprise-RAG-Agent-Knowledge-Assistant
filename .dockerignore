@@ -1,0 +1,9 @@
+.git
+.pytest_cache
+__pycache__
+*.pyc
+.env
+data/app.db
+data/vector_store/*.npy
+data/vector_store/*.json
+logs/*.log

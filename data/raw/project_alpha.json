@@ -1,0 +1,26 @@
+{
+  "project": "Alpha Customer Support Assistant",
+  "owner": "Enterprise AI Platform Team",
+  "stage": "pilot",
+  "timeline": {
+    "kickoff": "2026-03-01",
+    "pilot_release": "2026-06-30",
+    "general_availability_target": "2026-09-15"
+  },
+  "success_metrics": [
+    "deflect 25 percent of repetitive support tickets",
+    "answer latency below 3 seconds at p95",
+    "citation coverage above 90 percent"
+  ],
+  "risks": [
+    "low-quality source documents",
+    "hallucinated answers without sufficient evidence",
+    "missing tenant isolation in memory storage"
+  ],
+  "budget_cny": 320000,
+  "stakeholders": {
+    "business": "Customer Success",
+    "security": "Information Security Office",
+    "engineering": "Platform Engineering"
+  }
+}

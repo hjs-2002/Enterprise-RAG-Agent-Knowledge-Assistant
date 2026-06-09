@@ -1,0 +1,11 @@
+Information Security Policy
+
+Multi-factor authentication is mandatory for VPN, production consoles, cloud accounts, and source code hosting. Passwords must be at least 12 characters and cannot be reused across corporate systems.
+
+Data classification includes Public, Internal, Confidential, and Restricted. Restricted data includes customer personal information, authentication secrets, private keys, payroll data, and unreleased financial reports.
+
+Confidential documents must not be uploaded to public AI tools. External sharing requires owner approval and a valid business purpose.
+
+Lost devices must be reported to IT security within one hour. IT security will revoke sessions, rotate exposed credentials, and start remote wipe when supported.
+
+Production access follows least privilege. Temporary production access expires automatically after the approved window.
