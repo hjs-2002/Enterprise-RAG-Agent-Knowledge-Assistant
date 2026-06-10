@@ -12,15 +12,21 @@ from app.rag.schemas import Document, utc_now
 SUPPORTED_SUFFIXES = {".txt", ".md", ".csv", ".json", ".pdf", ".docx"}
 
 
-def _document_id(path: Path, page: int | None = None) -> str:
+def _document_id(path: Path, page: int | None = None, id_hint: str = "") -> str:
     stat = path.stat()
-    raw = f"{path.resolve()}::{page or 0}::{stat.st_mtime_ns}"
+    raw = f"{path.resolve()}::{page or 0}::{id_hint}::{stat.st_mtime_ns}"
     return str(uuid5(NAMESPACE_URL, raw))
 
 
-def _base_document(path: Path, text: str, page: int | None = None, **metadata) -> Document:
+def _base_document(
+    path: Path,
+    text: str,
+    page: int | None = None,
+    id_hint: str = "",
+    **metadata,
+) -> Document:
     return Document(
-        id=_document_id(path, page),
+        id=_document_id(path, page, id_hint),
         text=text.strip(),
         source=str(path),
         file_name=path.name,
@@ -36,7 +42,7 @@ def _load_text(path: Path) -> list[Document]:
 
 
 def _load_csv(path: Path) -> list[Document]:
-    rows: list[str] = []
+    documents: list[Document] = []
     with path.open("r", encoding="utf-8-sig", errors="ignore", newline="") as f:
         raw_rows = list(csv.reader(f))
         if not raw_rows:
@@ -47,16 +53,49 @@ def _load_csv(path: Path) -> list[Document]:
         )
         if has_header:
             for i, row in enumerate(raw_rows[1:], start=1):
-                values = [
-                    f"{key}: {value}"
-                    for key, value in zip(header, row)
-                    if value not in {None, ""}
-                ]
-                rows.append(f"Row {i}: " + "; ".join(values))
+                record = {key: value.strip() for key, value in zip(header, row)}
+                question = record.get("question", "")
+                answer = record.get("answer", "")
+                owner = record.get("owner", "")
+                if question or answer:
+                    text = "\n".join(
+                        part
+                        for part in [
+                            f"问题：{question}" if question else "",
+                            f"答案：{answer}" if answer else "",
+                            f"负责人：{owner}" if owner else "",
+                        ]
+                        if part
+                    )
+                else:
+                    values = [
+                        f"{key}：{value}"
+                        for key, value in record.items()
+                        if value not in {None, ""}
+                    ]
+                    text = "\n".join(values)
+                documents.append(
+                    _base_document(
+                        path,
+                        text,
+                        id_hint=f"row-{i}",
+                        row_number=i,
+                        question=question,
+                        answer=answer,
+                        owner=owner,
+                    )
+                )
         else:
             for i, row in enumerate(raw_rows, start=1):
-                rows.append(f"Row {i}: " + "; ".join(row))
-    return [_base_document(path, "\n".join(rows), row_count=len(rows))]
+                documents.append(
+                    _base_document(
+                        path,
+                        "；".join(cell.strip() for cell in row if cell.strip()),
+                        id_hint=f"row-{i}",
+                        row_number=i,
+                    )
+                )
+    return documents
 
 
 def _flatten_json(obj, prefix: str = "") -> Iterable[str]:

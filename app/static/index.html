@@ -8,33 +8,35 @@
   </head>
   <body>
     <div class="app-shell">
-      <aside class="sidebar">
+      <header class="global-header">
         <div class="brand">
           <div class="brand-mark">EA</div>
           <div>
-            <h1>Enterprise RAG</h1>
-            <p>Agent Knowledge Assistant</p>
+            <h1>Enterprise Knowledge Assistant</h1>
+            <p>Internal RAG and Agent Console</p>
           </div>
         </div>
 
-        <section class="panel auth-panel">
-          <div class="panel-head">
-            <h2>Account</h2>
-            <span id="authState" class="badge">Guest</span>
-          </div>
-          <input id="username" placeholder="username" autocomplete="username" />
-          <input id="password" placeholder="password" type="password" autocomplete="current-password" />
-          <div class="button-row">
-            <button id="registerBtn">Register</button>
-            <button id="loginBtn" class="primary">Login</button>
-            <button id="logoutBtn">Logout</button>
-          </div>
-        </section>
+        <div class="header-center">
+          <span id="statusLine">Ready</span>
+          <span id="chunkCount" class="pill">0 chunks</span>
+          <span id="answerStatus" class="pill">idle</span>
+        </div>
 
+        <div class="account-area">
+          <div class="account-copy">
+            <strong id="accountName">Guest</strong>
+            <span id="authState">Guest mode</span>
+          </div>
+          <button id="authOpenBtn" class="primary">Login</button>
+          <button id="logoutBtn" class="ghost hidden">Logout</button>
+        </div>
+      </header>
+
+      <aside class="sidebar">
         <section class="panel">
           <div class="panel-head">
-            <h2>Documents</h2>
-            <span id="chunkCount" class="badge">0 chunks</span>
+            <h2>Knowledge Base</h2>
           </div>
           <input id="fileInput" type="file" multiple />
           <div class="button-row">
@@ -46,29 +48,37 @@
         <section class="panel list-panel">
           <div class="panel-head">
             <h2>Conversations</h2>
-            <button id="refreshConversationsBtn" class="icon-btn">↻</button>
+            <button id="refreshConversationsBtn" class="icon-btn" title="Refresh conversations">R</button>
           </div>
-          <div id="conversationList" class="list"></div>
+          <div id="conversationList" class="list empty-list">Login to sync conversations.</div>
         </section>
 
         <section class="panel list-panel">
           <div class="panel-head">
-            <h2>Memories</h2>
-            <button id="refreshMemoriesBtn" class="icon-btn">↻</button>
+            <h2>Long-term Memory</h2>
+            <button id="refreshMemoriesBtn" class="icon-btn" title="Refresh memories">R</button>
           </div>
           <div class="memory-form">
-            <input id="memoryInput" placeholder="add long-term memory" />
+            <input id="memoryInput" placeholder="Add memory for this account" />
             <button id="addMemoryBtn">Add</button>
           </div>
-          <div id="memoryList" class="list"></div>
+          <div id="memoryList" class="list empty-list">Login to use memories.</div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Evaluation</h2>
+            <button id="evaluateBtn" class="primary">Run</button>
+          </div>
+          <div id="evalResult" class="eval-grid"></div>
         </section>
       </aside>
 
       <main class="workspace">
-        <header class="topbar">
+        <section class="toolbar">
           <div>
             <h2>Knowledge QA Console</h2>
-            <p id="statusLine">Ready</p>
+            <p>Ask with citations, inspect retrieval evidence, and switch between RAG and Agent mode.</p>
           </div>
           <div class="controls">
             <select id="modeSelect">
@@ -81,42 +91,66 @@
               <option value="hybrid">hybrid</option>
               <option value="hybrid_rerank" selected>hybrid_rerank</option>
             </select>
-            <button id="newConversationBtn">New</button>
-          </div>
-        </header>
-
-        <section id="chatWindow" class="chat-window"></section>
-
-        <form id="chatForm" class="composer">
-          <textarea id="messageInput" rows="3" placeholder="Ask about enterprise policies, incidents, projects, or run Agent tools..."></textarea>
-          <button class="send-btn" type="submit">Send</button>
-        </form>
-
-        <section class="inspector">
-          <div class="inspector-card">
-            <div class="panel-head">
-              <h2>Retrieval</h2>
-              <span id="confidenceBadge" class="badge">confidence 0</span>
-            </div>
-            <div id="sourceList" class="source-list"></div>
-          </div>
-          <div class="inspector-card">
-            <div class="panel-head">
-              <h2>Agent</h2>
-              <span id="answerStatus" class="badge">idle</span>
-            </div>
-            <pre id="toolLog">{}</pre>
-          </div>
-          <div class="inspector-card">
-            <div class="panel-head">
-              <h2>Evaluation</h2>
-              <button id="evaluateBtn" class="primary">Run</button>
-            </div>
-            <div id="evalResult" class="eval-grid"></div>
+            <button id="newConversationBtn">New Chat</button>
           </div>
         </section>
+
+        <section id="chatWindow" class="chat-window">
+          <div class="empty-state">
+            <h3>Start a knowledge-base question</h3>
+            <p>Try: 核心数据库多久备份一次？</p>
+          </div>
+        </section>
+
+        <form id="chatForm" class="composer">
+          <textarea id="messageInput" rows="3" placeholder="输入企业制度、运维手册、项目信息相关问题..."></textarea>
+          <button class="send-btn" type="submit">Send</button>
+        </form>
       </main>
+
+      <aside class="inspector">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Retrieval Evidence</h2>
+            <span id="confidenceBadge" class="pill">confidence 0</span>
+          </div>
+          <div id="sourceList" class="source-list empty-list">No sources yet.</div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Agent Trace</h2>
+          </div>
+          <pre id="toolLog">{}</pre>
+        </section>
+      </aside>
     </div>
+
+    <div id="authModal" class="modal hidden" aria-hidden="true">
+      <div class="modal-backdrop" id="authCloseLayer"></div>
+      <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+        <div class="panel-head">
+          <div>
+            <h2 id="authTitle">Account Access</h2>
+            <p>Use an internal demo account to sync conversations and memory.</p>
+          </div>
+          <button id="authCloseBtn" class="icon-btn" title="Close">X</button>
+        </div>
+        <label>
+          Username
+          <input id="username" placeholder="username or email" autocomplete="username" />
+        </label>
+        <label>
+          Password
+          <input id="password" placeholder="password" type="password" autocomplete="current-password" />
+        </label>
+        <div class="button-row modal-actions">
+          <button id="registerBtn">Register</button>
+          <button id="loginBtn" class="primary">Login</button>
+        </div>
+      </section>
+    </div>
+
     <script src="/static/app.js"></script>
   </body>
 </html>

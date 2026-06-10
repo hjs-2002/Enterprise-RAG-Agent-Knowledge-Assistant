@@ -1,5 +1,6 @@
 const state = {
   token: localStorage.getItem("rag_token") || "",
+  username: localStorage.getItem("rag_username") || "",
   conversationId: null,
 };
 
@@ -31,11 +32,34 @@ function setStatus(text) {
   $("statusLine").textContent = text;
 }
 
+function openAuthModal() {
+  $("authModal").classList.remove("hidden");
+  $("authModal").setAttribute("aria-hidden", "false");
+  $("username").focus();
+}
+
+function closeAuthModal() {
+  $("authModal").classList.add("hidden");
+  $("authModal").setAttribute("aria-hidden", "true");
+  $("username").value = "";
+  $("password").value = "";
+}
+
 function setAuthState() {
-  $("authState").textContent = state.token ? "Logged in" : "Guest";
+  const loggedIn = Boolean(state.token);
+  $("accountName").textContent = loggedIn ? state.username || "Signed in" : "Guest";
+  $("authState").textContent = loggedIn ? "Authenticated workspace" : "Guest mode";
+  $("authOpenBtn").classList.toggle("hidden", loggedIn);
+  $("logoutBtn").classList.toggle("hidden", !loggedIn);
+}
+
+function clearChatEmptyState() {
+  const empty = $("chatWindow").querySelector(".empty-state");
+  if (empty) empty.remove();
 }
 
 function addMessage(role, text) {
+  clearChatEmptyState();
   const node = document.createElement("div");
   node.className = `message ${role}`;
   node.textContent = text;
@@ -43,14 +67,34 @@ function addMessage(role, text) {
   $("chatWindow").scrollTop = $("chatWindow").scrollHeight;
 }
 
+function cleanEvidenceText(value = "") {
+  let text = value;
+  const answerMatch = text.match(/(?:答案|answer)\s*[：:]\s*([^]+?)(?:\n(?:负责人|owner)\s*[：:]|$)/i);
+  if (answerMatch) text = answerMatch[1];
+  text = text.replace(/(?:问题|question)\s*[：:].*?(?=(答案|answer)\s*[：:]|$)/gi, "");
+  text = text.replace(/(?:负责人|owner)\s*[：:].*/gi, "");
+  text = text.replace(/^#+\s*/gm, "");
+  text = text.replace(/`([^`]+)`/g, "$1");
+  text = text.replace(/\s+/g, " ").trim();
+  return text.length > 220 ? `${text.slice(0, 217).trim()}...` : text;
+}
+
 function renderSources(sources = []) {
   $("sourceList").innerHTML = "";
-  for (const source of sources) {
+  const visibleSources = sources.filter((source, index) => index === 0 || Number(source.score) >= 0.3).slice(0, 3);
+  if (!visibleSources.length) {
+    $("sourceList").className = "source-list empty-list";
+    $("sourceList").textContent = "No sources yet.";
+    return;
+  }
+  $("sourceList").className = "source-list";
+  for (const source of visibleSources) {
     const node = document.createElement("div");
     node.className = "source";
-    node.innerHTML = `<strong>${source.file_name}${source.page ? ` · page ${source.page}` : ""}</strong>
-      <div>score ${source.score}</div>
-      <p>${escapeHtml(source.text || "")}</p>`;
+    const page = source.page ? ` · page ${source.page}` : "";
+    node.innerHTML = `<strong>${escapeHtml(source.file_name)}${page}</strong>
+      <div class="source-meta">score ${source.score} · ${escapeHtml(source.file_type || "doc")}</div>
+      <p>${escapeHtml(cleanEvidenceText(source.text || ""))}</p>`;
     $("sourceList").appendChild(node);
   }
 }
@@ -78,18 +122,36 @@ async function refreshHealth() {
   $("chunkCount").textContent = `${health.chunks} chunks`;
 }
 
+async function loadMe() {
+  if (!state.token) return;
+  try {
+    const user = await api("/auth/me", { headers: headers(false) });
+    state.username = user.username;
+    localStorage.setItem("rag_username", state.username);
+  } catch {
+    state.token = "";
+    state.username = "";
+    localStorage.removeItem("rag_token");
+    localStorage.removeItem("rag_username");
+  }
+  setAuthState();
+}
+
 async function register() {
-  const payload = { username: $("username").value, password: $("password").value };
+  const payload = { username: $("username").value.trim(), password: $("password").value };
   await api("/auth/register", { method: "POST", headers: headers(), body: JSON.stringify(payload) });
-  setStatus("Registered");
+  setStatus("Account registered. You can login now.");
 }
 
 async function login() {
-  const payload = { username: $("username").value, password: $("password").value };
+  const payload = { username: $("username").value.trim(), password: $("password").value };
   const result = await api("/auth/login", { method: "POST", headers: headers(), body: JSON.stringify(payload) });
   state.token = result.access_token;
+  state.username = result.user.username;
   localStorage.setItem("rag_token", state.token);
+  localStorage.setItem("rag_username", state.username);
   setAuthState();
+  closeAuthModal();
   setStatus(`Logged in as ${result.user.username}`);
   await Promise.all([refreshConversations(), refreshMemories()]);
 }
@@ -99,11 +161,15 @@ async function logout() {
     await api("/auth/logout", { method: "POST", headers: headers(false) }).catch(() => {});
   }
   state.token = "";
+  state.username = "";
   state.conversationId = null;
   localStorage.removeItem("rag_token");
+  localStorage.removeItem("rag_username");
   setAuthState();
-  $("conversationList").innerHTML = "";
-  $("memoryList").innerHTML = "";
+  $("conversationList").className = "list empty-list";
+  $("conversationList").textContent = "Login to sync conversations.";
+  $("memoryList").className = "list empty-list";
+  $("memoryList").textContent = "Login to use memories.";
   setStatus("Guest mode");
 }
 
@@ -152,6 +218,11 @@ async function refreshConversations() {
   if (!state.token) return;
   const conversations = await api("/conversations", { headers: headers(false) });
   $("conversationList").innerHTML = "";
+  $("conversationList").className = conversations.length ? "list" : "list empty-list";
+  if (!conversations.length) {
+    $("conversationList").textContent = "No conversations yet.";
+    return;
+  }
   for (const conversation of conversations) {
     const item = document.createElement("div");
     item.className = `list-item ${conversation.id === state.conversationId ? "active" : ""}`;
@@ -173,7 +244,7 @@ async function loadMessages(conversationId) {
 
 function newConversation() {
   state.conversationId = null;
-  $("chatWindow").innerHTML = "";
+  $("chatWindow").innerHTML = `<div class="empty-state"><h3>Start a knowledge-base question</h3><p>Try: 核心数据库多久备份一次？</p></div>`;
   renderSources([]);
   renderToolLog({});
   $("answerStatus").textContent = "idle";
@@ -185,6 +256,11 @@ async function refreshMemories() {
   if (!state.token) return;
   const memories = await api("/memories", { headers: headers(false) });
   $("memoryList").innerHTML = "";
+  $("memoryList").className = memories.length ? "list" : "list empty-list";
+  if (!memories.length) {
+    $("memoryList").textContent = "No memories yet.";
+    return;
+  }
   for (const memory of memories) {
     const item = document.createElement("div");
     item.className = "list-item";
@@ -194,6 +270,7 @@ async function refreshMemories() {
 }
 
 async function addMemory() {
+  if (!state.token) return openAuthModal();
   const content = $("memoryInput").value.trim();
   if (!content) return;
   await api("/memories", { method: "POST", headers: headers(), body: JSON.stringify({ content }) });
@@ -214,6 +291,9 @@ async function runEvaluation() {
   setStatus(`Best strategy: ${result.best_strategy}`);
 }
 
+$("authOpenBtn").onclick = openAuthModal;
+$("authCloseBtn").onclick = closeAuthModal;
+$("authCloseLayer").onclick = closeAuthModal;
 $("registerBtn").onclick = () => register().catch((error) => setStatus(error.message));
 $("loginBtn").onclick = () => login().catch((error) => setStatus(error.message));
 $("logoutBtn").onclick = () => logout().catch((error) => setStatus(error.message));
@@ -227,5 +307,7 @@ $("addMemoryBtn").onclick = () => addMemory().catch((error) => setStatus(error.m
 $("evaluateBtn").onclick = () => runEvaluation().catch((error) => setStatus(error.message));
 
 setAuthState();
-refreshHealth().catch(() => {});
-if (state.token) Promise.all([refreshConversations(), refreshMemories()]).catch(() => {});
+loadMe().then(() => {
+  refreshHealth().catch(() => {});
+  if (state.token) Promise.all([refreshConversations(), refreshMemories()]).catch(() => {});
+});

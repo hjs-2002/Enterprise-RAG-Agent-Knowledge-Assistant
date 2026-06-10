@@ -48,11 +48,14 @@ class SearchResult(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     def source_payload(self) -> dict[str, Any]:
+        text = self.text
+        if self.metadata.get("answer"):
+            text = f"答案：{self.metadata['answer']}"
         return {
             "file_name": self.file_name,
             "page": self.page,
             "score": round(float(self.score), 4),
-            "text": self.text[:500],
+            "text": text[:500],
             "source": self.source,
             "file_type": self.file_type,
             "metadata": self.metadata,
