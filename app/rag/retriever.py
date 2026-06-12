@@ -78,7 +78,8 @@ class Retriever:
             graph_results = self._graph(query, "auto", k * 2)
             if not graph_results:
                 return self.reranker.rerank(query, self._hybrid(query, max(k * 2, k)), k)
-            return self.reranker.rerank(query, self._hybrid_graph(query, max(k * 2, k), graph_results), k)
+            reranked = self.reranker.rerank(query, self._hybrid_graph(query, max(k * 2, k), graph_results), k)
+            return self._ensure_graph_result(reranked, graph_results, k)
         raise ValueError(f"Unknown search strategy: {selected}")
 
     def _semantic(self, query: str, top_k: int) -> list[SearchResult]:
@@ -165,3 +166,16 @@ class Retriever:
         ]
         output.sort(key=lambda item: item.score, reverse=True)
         return output[:top_k]
+
+    def _ensure_graph_result(
+        self,
+        results: list[SearchResult],
+        graph_results: list[SearchResult],
+        top_k: int,
+    ) -> list[SearchResult]:
+        if not graph_results or any(item.metadata.get("source_type") == "graph" for item in results):
+            return results[:top_k]
+        graph_best = graph_results[0]
+        if len(results) < top_k:
+            return [*results, graph_best]
+        return [*results[: max(0, top_k - 1)], graph_best]

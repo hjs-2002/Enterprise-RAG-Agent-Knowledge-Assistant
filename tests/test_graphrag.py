@@ -135,3 +135,46 @@ def test_graph_strategy_low_confidence_when_disabled(monkeypatch):
 
     results = DummyRetriever().search("不存在的图谱问题", strategy="graph_local", top_k=3)
     assert results == []
+
+
+def test_hybrid_graph_rerank_keeps_graph_context(monkeypatch):
+    monkeypatch.setattr(settings, "enable_graphrag", True)
+
+    class DropGraphReranker:
+        def rerank(self, query, results, top_k):
+            return [item for item in results if item.metadata.get("source_type") != "graph"][:top_k]
+
+    class DummyRetriever(Retriever):
+        def __init__(self):
+            self.reranker = DropGraphReranker()
+
+        def _graph(self, query, search_type, top_k):
+            return [
+                SearchResult(
+                    id="graph-1",
+                    text="核心数据库 -[备份周期]-> 六小时",
+                    source="neo4j",
+                    file_name="Neo4j Graph",
+                    file_type="graph",
+                    score=0.9,
+                    metadata={"source_type": "graph", "graph_context": "核心数据库 -[备份周期]-> 六小时"},
+                )
+            ]
+
+        def _semantic(self, query, top_k):
+            return [
+                SearchResult(
+                    id="doc-1",
+                    text="核心数据库每六小时备份一次。",
+                    source="demo",
+                    file_name="demo.md",
+                    file_type="md",
+                    score=0.8,
+                )
+            ]
+
+        def _bm25(self, query, top_k):
+            return []
+
+    results = DummyRetriever().search("核心数据库多久备份一次？", strategy="hybrid_graph_rerank", top_k=2)
+    assert any(item.metadata.get("source_type") == "graph" for item in results)
