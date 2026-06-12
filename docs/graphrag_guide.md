@@ -285,6 +285,480 @@ hybrid_graph_rerank
 
 因为它保留了原来 Hybrid RAG 的稳定性，同时加入了 GraphRAG 的关系召回。
 
+## 9.1 搜索策略完全指南
+
+你前端下拉框里的策略可以分成三类：
+
+```text
+传统检索：semantic / bm25 / hybrid / hybrid_rerank
+纯图检索：graph_local / graph_global / graphrag
+融合检索：hybrid_graph / hybrid_graph_rerank
+```
+
+如果你是刚开始演示项目，优先记住一句话：
+
+```text
+普通问答用 hybrid_rerank，关系型问题和面试展示用 hybrid_graph_rerank。
+```
+
+### 9.1.1 semantic：语义向量检索
+
+`semantic` 的意思是语义检索。
+
+它会把用户问题和文档 chunk 都转成 embedding 向量，然后比较“语义相似度”。
+
+例子：
+
+```text
+用户问：数据库多久做一次容灾保存？
+文档写：核心数据库每六小时备份一次。
+```
+
+哪怕“容灾保存”和“备份”不是完全一样的词，向量检索也可能认为它们语义接近。
+
+适合：
+
+- 用户问题比较自然口语化
+- 问法和原文不是完全一样
+- 想找“意思相近”的内容
+
+不太适合：
+
+- 精确编号、制度条款、英文缩写
+- 很短的关键词
+- 文档里有很多相似但细节不同的内容
+
+### 9.1.2 bm25：关键词检索
+
+`bm25` 是传统搜索引擎常用的关键词检索算法。
+
+它更关注词有没有出现、出现多少次、这个词是不是重要词。
+
+例子：
+
+```text
+用户问：RPO 是多少？
+文档写：恢复点目标 RPO 为六小时。
+```
+
+BM25 对 `RPO` 这种精确关键词非常敏感，通常比语义检索更稳。
+
+适合：
+
+- 精确术语：RPO、RTO、VPN、MFA
+- 文件名、产品名、系统名
+- 制度编号、错误码、接口名
+- 用户直接拿关键词搜索
+
+不太适合：
+
+- 同义表达
+- 问法和原文差异很大
+- 需要理解上下文含义的问题
+
+### 9.1.3 hybrid：向量 + BM25 混合检索
+
+`hybrid` 就是把 `semantic` 和 `bm25` 合起来。
+
+可以理解为：
+
+```text
+semantic 负责理解意思
+bm25 负责抓关键词
+hybrid 把两边结果融合
+```
+
+本项目里通过权重控制：
+
+```env
+BM25_WEIGHT=0.4
+VECTOR_WEIGHT=0.6
+```
+
+意思是：
+
+- BM25 占 40%
+- 向量检索占 60%
+
+适合：
+
+- 大多数普通 RAG 问答
+- 既有中文自然语言，又有英文术语的问题
+- 你不确定该用 semantic 还是 bm25 时
+
+### 9.1.4 hybrid_rerank：混合检索 + 重排序
+
+`hybrid_rerank` 是普通 RAG 里最推荐的策略。
+
+流程：
+
+```text
+semantic 初召回
+  +
+bm25 初召回
+  ↓
+hybrid 融合
+  ↓
+rerank 重新排序
+  ↓
+选出最相关的 top_k
+```
+
+rerank 的作用是：初召回先多找一些候选片段，再重新判断哪些片段最贴近用户问题。
+
+适合：
+
+- 普通文档问答
+- 课程展示
+- 没有开启 Neo4j 时的默认策略
+- 希望回答稳定、有引用来源
+
+推荐程度：
+
+```text
+传统 RAG 默认首选：hybrid_rerank
+```
+
+## 9.2 Graph 相关搜索策略
+
+Graph 相关策略依赖 Neo4j 知识图谱。
+
+它们不是只看文本相似度，而是会看实体和关系，例如：
+
+```text
+核心数据库 --备份频率--> 每六小时
+核心数据库 --RPO--> 六小时
+核心数据库 --RTO--> 四小时
+```
+
+这类结构化关系就是 GraphRAG 的核心价值。
+
+### 9.2.1 graph_local：局部图检索
+
+`graph_local` 是 Graph Local Search。
+
+它适合问“某个具体实体和谁有关、有什么关系”。
+
+例子：
+
+```text
+核心数据库多久备份一次？
+数据库备份策略和哪些系统有关？
+RPO 和 RTO 分别是多少？
+VPN 和 MFA 在安全策略里是什么关系？
+```
+
+流程：
+
+```text
+用户问题
+  ↓
+抽取关键词或实体，例如 核心数据库、备份、RPO
+  ↓
+去 Neo4j 找 Entity
+  ↓
+向外扩展 1 到 2 跳关系
+  ↓
+拿到 relation path 和 evidence_text
+  ↓
+返回图谱上下文
+```
+
+返回内容可能长这样：
+
+```text
+核心数据库 -[备份频率]-> 每六小时
+核心数据库 -[RPO]-> 六小时
+核心数据库 -[RTO]-> 四小时
+```
+
+适合：
+
+- 实体关系问题
+- 多跳关系问题
+- 想展示 Neo4j 图谱能力
+
+不太适合：
+
+- “总结整个知识库”这种全局问题
+- 图谱还没构建好时
+- 问题里的实体没有被抽取进 Neo4j 时
+
+### 9.2.2 graph_global：全局图检索
+
+`graph_global` 是 Graph Global Search。
+
+它不围绕某一个实体查邻居，而是查“社区摘要”。
+
+社区可以理解为一组关系很密切的实体主题。
+
+例子：
+
+```text
+这个知识库主要有哪些主题？
+公司 AI 平台整体建设情况如何？
+企业运维制度主要覆盖哪些方面？
+```
+
+流程：
+
+```text
+Neo4j 里有很多实体和关系
+  ↓
+社区发现把相关实体分组
+  ↓
+每组生成一个 Community Summary
+  ↓
+用户问全局总结问题
+  ↓
+匹配相关社区摘要
+  ↓
+基于摘要回答
+```
+
+适合：
+
+- 总结类问题
+- 概览类问题
+- 主题归纳
+- 想展示 GraphRAG 的 community summary 能力
+
+不太适合：
+
+- “某个字段是多少”这种精确问题
+- “核心数据库多久备份一次”这种局部实体问题
+
+### 9.2.3 graphrag：自动选择 local 或 global
+
+`graphrag` 是自动模式。
+
+它会根据问题判断使用：
+
+```text
+graph_local
+```
+
+还是：
+
+```text
+graph_global
+```
+
+简单判断规则：
+
+- 如果问题包含“整体、总结、主要、有哪些主题、概览、总体、全局”等词，更像 `graph_global`
+- 如果问题是具体实体关系，比如“数据库多久备份一次”，更像 `graph_local`
+
+适合：
+
+- 你想测试纯 GraphRAG
+- 你不想手动判断 local / global
+
+注意：
+
+`graphrag` 是纯图检索，不会主动融合普通向量检索和 BM25。图谱没命中时，它可能返回较少内容。
+
+### 9.2.4 hybrid_graph：普通检索 + 图检索融合
+
+`hybrid_graph` 是融合策略。
+
+它会同时使用：
+
+```text
+semantic 向量检索
+bm25 关键词检索
+graph 图谱检索
+```
+
+然后用 RRF 融合结果。
+
+可以理解为三个人一起找答案：
+
+```text
+semantic：我负责找语义相似的文档
+bm25：我负责找关键词命中的文档
+graph：我负责找实体关系路径
+```
+
+最后系统把三边结果合并。
+
+适合：
+
+- 想同时保留文档片段和图谱关系
+- 问题里既有自然语言，又有实体关系
+- GraphRAG 已经构建完成
+
+相比 `graphrag`：
+
+```text
+graphrag 只看图
+hybrid_graph 同时看文档和图
+```
+
+### 9.2.5 hybrid_graph_rerank：融合检索 + 重排序
+
+`hybrid_graph_rerank` 是最适合展示的 GraphRAG 策略。
+
+流程：
+
+```text
+semantic 检索
+  +
+bm25 检索
+  +
+graph 检索
+  ↓
+RRF 融合
+  ↓
+rerank 重排序
+  ↓
+保留文档上下文 + 图谱上下文
+  ↓
+LLM 生成最终回答
+```
+
+它的优势是：
+
+- 普通文档证据还在
+- 图谱关系路径也在
+- 回答更稳
+- sources 里能看到普通文档来源和 Graph 来源
+
+适合：
+
+- 面试演示
+- 最终产品默认推荐
+- 关系型问题
+- 想展示“传统 RAG + GraphRAG 融合”
+
+推荐程度：
+
+```text
+GraphRAG 演示首选：hybrid_graph_rerank
+```
+
+## 9.3 怎么选择策略
+
+可以按这个表来选：
+
+| 你要问的问题 | 推荐策略 |
+|---|---|
+| 普通文档问答 | `hybrid_rerank` |
+| 精确关键词、缩写、编号 | `bm25` 或 `hybrid_rerank` |
+| 语义相近但措辞不同 | `semantic` 或 `hybrid_rerank` |
+| 具体实体关系 | `graph_local` |
+| 全局总结、主题概览 | `graph_global` |
+| 只想测试 GraphRAG | `graphrag` |
+| 文档证据 + 图谱关系一起用 | `hybrid_graph` |
+| 最完整、最适合演示 | `hybrid_graph_rerank` |
+
+## 9.4 几个典型例子
+
+### 例子 1：核心数据库多久备份一次？
+
+推荐：
+
+```text
+hybrid_graph_rerank
+```
+
+原因：
+
+- BM25 能命中“核心数据库、备份”
+- 向量检索能找到语义相近的运维文档
+- GraphRAG 能给出关系路径：核心数据库 -> 备份频率 -> 每六小时
+
+### 例子 2：这个知识库主要有哪些主题？
+
+推荐：
+
+```text
+graph_global
+```
+
+原因：
+
+- 这是全局总结问题
+- Community Summary 比单个 chunk 更适合概览
+
+### 例子 3：RPO 是多少？
+
+推荐：
+
+```text
+hybrid_rerank
+```
+
+或：
+
+```text
+hybrid_graph_rerank
+```
+
+原因：
+
+- `RPO` 是精确术语，BM25 很擅长
+- 如果图谱里抽到了 `核心数据库 -[RPO]-> 六小时`，GraphRAG 也能增强回答
+
+### 例子 4：数据库备份策略和哪些系统有关？
+
+推荐：
+
+```text
+hybrid_graph_rerank
+```
+
+原因：
+
+- 这是关系型问题
+- 普通 RAG 可以找备份文档
+- GraphRAG 可以补充实体关系路径
+
+## 9.5 为什么有时 graph 结果为空
+
+Graph 结果为空不一定代表知识库没有内容。
+
+常见原因有：
+
+1. 没有启动 Neo4j
+2. `.env` 里 `ENABLE_GRAPHRAG=false`
+3. 没有运行 `python scripts/build_graph.py`
+4. 图谱里没有抽取到这个实体
+5. 问题里的中文表达和图谱实体名称差异太大
+6. 使用了 `hybrid_rerank`，这个策略本身不走 GraphRAG
+
+排查顺序：
+
+```bash
+curl http://127.0.0.1:8000/graph/health
+```
+
+如果看到：
+
+```json
+{"enabled": true, "connected": true}
+```
+
+再测试：
+
+```bash
+curl -X POST "http://127.0.0.1:8000/graph/search" \
+  -H "Content-Type: application/json" \
+  -d "{\"query\":\"核心数据库多久备份一次？\",\"search_type\":\"auto\",\"top_k\":5}"
+```
+
+如果 `/graph/search` 有结果，但 `/chat` 里没有图谱上下文，优先确认前端选择的是：
+
+```text
+hybrid_graph_rerank
+```
+
+而不是：
+
+```text
+hybrid_rerank
+```
+
 ## 10. 配置说明
 
 `.env.example` 中新增了这些配置：
@@ -626,4 +1100,3 @@ git push -u origin main
 4. 构建 GraphRAG 图谱
 5. 用 `hybrid_graph_rerank` 问一个关系型问题
 6. 展示 sources 中的 Graph 标记和引用来源
-
