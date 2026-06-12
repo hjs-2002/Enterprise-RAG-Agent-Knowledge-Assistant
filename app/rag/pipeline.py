@@ -16,7 +16,7 @@ from app.rag.guardrail import assess_retrieval
 from app.rag.prompt_builder import build_prompt_messages
 from app.rag.retriever import Retriever
 from app.rag.text_splitter import TextSplitter
-from app.rag.vector_store import LocalVectorStore
+from app.rag.vector_store import get_vector_store
 
 
 class RAGPipeline:
@@ -91,7 +91,7 @@ def build_index(raw_dir: str | Path | None = None, clear: bool = True) -> dict:
     splitter = TextSplitter(chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap)
     chunks = splitter.split_documents(documents)
 
-    vector_store = LocalVectorStore()
+    vector_store = get_vector_store()
     bm25_store = BM25Store()
     if clear:
         vector_store.clear()

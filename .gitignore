@@ -5,7 +5,11 @@ __pycache__/
 .venv/
 venv/
 data/app.db
+data/raw/
+data/neo4j/
 data/processed/
 data/vector_store/
+data/milvus/
 logs/*.log
 logs/*.pid
+.pytest-tmp*/

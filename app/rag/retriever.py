@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from collections import OrderedDict
 
@@ -7,7 +7,9 @@ from app.rag.bm25_store import BM25Store
 from app.rag.embeddings import EmbeddingProvider, get_embedding_provider
 from app.rag.reranker import LocalReranker
 from app.rag.schemas import SearchResult
-from app.rag.vector_store import LocalVectorStore
+from app.rag.vector_store import VectorStore, get_vector_store
+
+GRAPH_STRATEGIES = {"graph_local", "graph_global", "graphrag", "hybrid_graph", "hybrid_graph_rerank"}
 
 
 def _normalize(results: list[SearchResult], score_field: str = "score") -> list[SearchResult]:
@@ -31,13 +33,13 @@ def _normalize(results: list[SearchResult], score_field: str = "score") -> list[
 class Retriever:
     def __init__(
         self,
-        vector_store: LocalVectorStore | None = None,
+        vector_store: VectorStore | None = None,
         bm25_store: BM25Store | None = None,
         embedding_provider: EmbeddingProvider | None = None,
         reranker: LocalReranker | None = None,
     ):
         self.embedding_provider = embedding_provider or get_embedding_provider()
-        self.vector_store = vector_store or LocalVectorStore()
+        self.vector_store = vector_store or get_vector_store()
         self.bm25_store = bm25_store or BM25Store()
         self.reranker = reranker or LocalReranker()
         if vector_store is None:
@@ -61,6 +63,22 @@ class Retriever:
             return self._hybrid(query, k)
         if selected == "hybrid_rerank":
             return self.reranker.rerank(query, self._hybrid(query, max(k * 2, k)), k)
+        if selected == "graph_local":
+            return self._graph(query, "local", k)
+        if selected == "graph_global":
+            return self._graph(query, "global", k)
+        if selected == "graphrag":
+            return self._graph(query, "auto", k)
+        if selected == "hybrid_graph":
+            graph_results = self._graph(query, "auto", k * 2)
+            if not graph_results:
+                return self._hybrid(query, k)
+            return self._hybrid_graph(query, k, graph_results)
+        if selected == "hybrid_graph_rerank":
+            graph_results = self._graph(query, "auto", k * 2)
+            if not graph_results:
+                return self.reranker.rerank(query, self._hybrid(query, max(k * 2, k)), k)
+            return self.reranker.rerank(query, self._hybrid_graph(query, max(k * 2, k), graph_results), k)
         raise ValueError(f"Unknown search strategy: {selected}")
 
     def _semantic(self, query: str, top_k: int) -> list[SearchResult]:
@@ -82,6 +100,7 @@ class Retriever:
                     "score": settings.vector_weight * result.score,
                     "vector_score": result.score,
                     "bm25_score": 0.0,
+                    "metadata": {**result.metadata, "source_type": result.metadata.get("source_type", "vector")},
                 }
             )
         for result in bm25_results:
@@ -99,8 +118,50 @@ class Retriever:
                         "score": settings.bm25_weight * result.score,
                         "vector_score": 0.0,
                         "bm25_score": result.score,
+                        "metadata": {**result.metadata, "source_type": "bm25"},
                     }
                 )
         results = list(merged.values())
         results.sort(key=lambda item: item.score, reverse=True)
         return results[:top_k]
+
+    def _graph(self, query: str, search_type: str, top_k: int) -> list[SearchResult]:
+        if not settings.enable_graphrag:
+            return []
+        try:
+            from app.graphrag.search import GraphRAGSearcher
+
+            return GraphRAGSearcher().to_search_results(query, search_type=search_type, top_k=top_k)
+        except Exception:
+            return []
+
+    def _hybrid_graph(self, query: str, top_k: int, graph_results: list[SearchResult]) -> list[SearchResult]:
+        candidate_k = max(top_k * 4, top_k)
+        vector_results = _normalize(self._semantic(query, candidate_k), "vector_score")
+        bm25_results = _normalize(self._bm25(query, candidate_k), "bm25_score")
+        graph_results = _normalize(graph_results, "score")
+        return self._rrf_merge(
+            [
+                (vector_results, settings.graph_rrf_weight_vector),
+                (bm25_results, settings.graph_rrf_weight_bm25),
+                (graph_results, settings.graph_rrf_weight_graph),
+            ],
+            top_k,
+        )
+
+    def _rrf_merge(self, ranked_lists: list[tuple[list[SearchResult], float]], top_k: int) -> list[SearchResult]:
+        k = 60
+        merged: OrderedDict[str, SearchResult] = OrderedDict()
+        scores: dict[str, float] = {}
+        for results, weight in ranked_lists:
+            for rank, result in enumerate(results, start=1):
+                if result.id not in merged:
+                    merged[result.id] = result
+                    scores[result.id] = 0.0
+                scores[result.id] += weight / (rank + k)
+        output = [
+            result.model_copy(update={"score": min(1.0, scores[result.id] * 20)})
+            for result in merged.values()
+        ]
+        output.sort(key=lambda item: item.score, reverse=True)
+        return output[:top_k]

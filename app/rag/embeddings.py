@@ -68,29 +68,85 @@ class SentenceTransformersEmbeddingProvider(EmbeddingProvider):
 
 
 class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
-    def __init__(self, model: str, dim: int = 384):
+    def __init__(
+        self,
+        model: str,
+        dim: int = 384,
+        batch_size: int = 10,
+        send_dimensions: bool = True,
+    ):
         if not settings.openai_api_key:
             raise RuntimeError("OPENAI_API_KEY is required for openai embeddings")
         self.model = model
         self.dim = dim
+        self.batch_size = max(1, batch_size)
+        self.send_dimensions = send_dimensions
+
+    @staticmethod
+    def _error_detail(response) -> str:
+        try:
+            payload = response.json()
+            if isinstance(payload, dict):
+                error = payload.get("error", payload)
+                if isinstance(error, dict):
+                    return str(error.get("message") or error.get("code") or error)
+                return str(error)
+        except ValueError:
+            pass
+        return response.text[:500] or "no response body"
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
         import requests
 
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+
         url = settings.openai_base_url.rstrip("/") + "/embeddings"
-        response = requests.post(
-            url,
-            headers={
-                "Authorization": f"Bearer {settings.openai_api_key}",
-                "Content-Type": "application/json",
-            },
-            json={"model": self.model, "input": texts},
-            timeout=60,
-        )
-        response.raise_for_status()
-        payload = response.json()
-        vectors = [item["embedding"] for item in payload["data"]]
-        return np.asarray(vectors, dtype=np.float32)
+        headers = {
+            "Authorization": f"Bearer {settings.openai_api_key}",
+            "Content-Type": "application/json",
+        }
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self.batch_size):
+            batch = texts[start : start + self.batch_size]
+            request_body: dict = {"model": self.model, "input": batch}
+            if self.send_dimensions:
+                request_body["dimensions"] = self.dim
+
+            response = requests.post(
+                url,
+                headers=headers,
+                json=request_body,
+                timeout=60,
+            )
+            if not response.ok:
+                detail = self._error_detail(response)
+                raise RuntimeError(
+                    f"Embedding API request failed with HTTP {response.status_code}: {detail}. "
+                    f"model={self.model}, batch_size={len(batch)}, dimensions={self.dim}"
+                )
+
+            payload = response.json()
+            batch_vectors = [
+                item["embedding"]
+                for item in sorted(payload.get("data", []), key=lambda item: item.get("index", 0))
+            ]
+            if len(batch_vectors) != len(batch):
+                raise RuntimeError(
+                    "Embedding API returned an unexpected number of vectors: "
+                    f"expected {len(batch)}, received {len(batch_vectors)}"
+                )
+            vectors.extend(batch_vectors)
+
+        result = np.asarray(vectors, dtype=np.float32)
+        if result.ndim != 2 or result.shape != (len(texts), self.dim):
+            actual_dim = result.shape[1] if result.ndim == 2 else "unknown"
+            raise RuntimeError(
+                f"Embedding dimension mismatch: configured EMBEDDING_DIM={self.dim}, "
+                f"but API returned dimension {actual_dim}. Rebuild the Milvus collection "
+                "after correcting EMBEDDING_DIM."
+            )
+        return result
 
 
 def get_embedding_provider(provider: str | None = None) -> EmbeddingProvider:
@@ -106,5 +162,7 @@ def get_embedding_provider(provider: str | None = None) -> EmbeddingProvider:
         return OpenAICompatibleEmbeddingProvider(
             model=settings.embedding_model or "text-embedding-v3",
             dim=settings.embedding_dim,
+            batch_size=settings.embedding_batch_size,
+            send_dimensions=settings.embedding_send_dimensions,
         )
     raise ValueError(f"Unknown EMBEDDING_PROVIDER: {selected}")

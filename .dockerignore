@@ -4,6 +4,7 @@ __pycache__
 *.pyc
 .env
 data/app.db
+data/milvus
 data/vector_store/*.npy
 data/vector_store/*.json
 logs/*.log

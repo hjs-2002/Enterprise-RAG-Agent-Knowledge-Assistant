@@ -44,7 +44,7 @@ def evaluate_strategy(strategy: str, questions: list[dict] | None = None) -> dic
 
 
 def compare_strategies(strategies: list[str] | None = None) -> dict:
-    selected = strategies or ["semantic", "bm25", "hybrid", "hybrid_rerank"]
+    selected = strategies or ["semantic", "bm25", "hybrid", "hybrid_rerank", "graphrag", "hybrid_graph", "hybrid_graph_rerank"]
     questions = load_eval_questions()
     results = [evaluate_strategy(strategy, questions=questions) for strategy in selected]
     best = max(

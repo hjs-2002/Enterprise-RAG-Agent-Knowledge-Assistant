@@ -3,154 +3,211 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Enterprise RAG Agent Knowledge Assistant</title>
+    <title>RAG 喵喵助手 · Enterprise RAG Assistant</title>
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
-    <div class="app-shell">
-      <header class="global-header">
-        <div class="brand">
-          <div class="brand-mark">EA</div>
-          <div>
-            <h1>Enterprise Knowledge Assistant</h1>
-            <p>Internal RAG and Agent Console</p>
+    <div class="app-bg">
+      <div class="app-shell">
+        <aside class="sidebar" aria-label="主导航">
+          <div class="brand-card">
+            <div class="brand-avatar" aria-hidden="true">🤖</div>
+            <div>
+              <h1>RAG 喵喵助手</h1>
+              <p>Enterprise RAG Assistant</p>
+            </div>
           </div>
-        </div>
 
-        <div class="header-center">
-          <span id="statusLine">Ready</span>
-          <span id="chunkCount" class="pill">0 chunks</span>
-          <span id="answerStatus" class="pill">idle</span>
-        </div>
+          <nav class="nav-stack" aria-label="功能入口">
+            <button class="nav-item active" data-panel="chat" id="newConversationBtn" type="button"><span>✨</span><strong>新建会话</strong></button>
+            <button class="nav-item" data-panel="history" type="button"><span>🕘</span><strong>历史记录</strong></button>
+            <button class="nav-item" data-panel="knowledge" type="button"><span>📚</span><strong>知识库管理</strong></button>
+            <button class="nav-item" data-panel="memory" type="button"><span>📝</span><strong>长期记忆</strong></button>
+            <button class="nav-item" data-panel="evaluate" type="button"><span>📊</span><strong>检索评估</strong></button>
+            <button class="nav-item" data-panel="settings" type="button"><span>⚙️</span><strong>设置</strong></button>
+          </nav>
 
-        <div class="account-area">
-          <div class="account-copy">
-            <strong id="accountName">Guest</strong>
-            <span id="authState">Guest mode</span>
+          <div class="sidebar-bottom">
+            <div class="mini-user-card">
+              <div class="mini-avatar" aria-hidden="true">🌸</div>
+              <div>
+                <strong id="accountName">Guest</strong>
+                <span id="authState">访客模式</span>
+              </div>
+            </div>
+            <div class="sidebar-actions">
+              <button id="authOpenBtn" class="soft-btn" type="button">登录 / 注册</button>
+              <button id="logoutBtn" class="soft-btn hidden" type="button">登出</button>
+              <button id="clearChatBtn" class="ghost-btn" type="button">清空当前对话</button>
+            </div>
           </div>
-          <button id="authOpenBtn" class="primary">Login</button>
-          <button id="logoutBtn" class="ghost hidden">Logout</button>
-        </div>
-      </header>
+        </aside>
 
-      <aside class="sidebar">
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Knowledge Base</h2>
-          </div>
-          <input id="fileInput" type="file" multiple />
-          <div class="button-row">
-            <button id="uploadBtn">Upload</button>
-            <button id="buildBtn" class="primary">Build Index</button>
-          </div>
-        </section>
+        <main class="main-panel">
+          <header class="topbar">
+            <div class="status-cluster">
+              <span class="online-dot" aria-hidden="true"></span>
+              <div>
+                <strong id="statusLine">RAG助手在线中...</strong>
+                <p id="systemSubline">正在等待你的知识库问题</p>
+              </div>
+            </div>
+            <div class="topbar-controls">
+              <span id="modeBadge" class="mode-badge">RAG 模式</span>
+              <label class="mini-select-label" for="strategySelect">检索策略</label>
+              <select id="strategySelect" class="soft-select">
+                <option value="semantic">semantic</option>
+                <option value="bm25">bm25</option>
+                <option value="hybrid">hybrid</option>
+                                <option value="hybrid_rerank" selected>hybrid_rerank</option>
+                <option value="graph_local">graph_local</option>
+                <option value="graph_global">graph_global</option>
+                <option value="graphrag">graphrag</option>
+                <option value="hybrid_graph">hybrid_graph</option>
+                <option value="hybrid_graph_rerank">hybrid_graph_rerank</option>
+              </select>
+              <button id="healthBtn" class="circle-btn" title="刷新健康状态" type="button">💗</button>
+              <button id="moreBtn" class="circle-btn" title="更多设置" type="button">⋯</button>
+            </div>
+          </header>
 
-        <section class="panel list-panel">
-          <div class="panel-head">
-            <h2>Conversations</h2>
-            <button id="refreshConversationsBtn" class="icon-btn" title="Refresh conversations">R</button>
-          </div>
-          <div id="conversationList" class="list empty-list">Login to sync conversations.</div>
-        </section>
+          <section id="chatWindow" class="chat-window" aria-live="polite"></section>
 
-        <section class="panel list-panel">
-          <div class="panel-head">
-            <h2>Long-term Memory</h2>
-            <button id="refreshMemoriesBtn" class="icon-btn" title="Refresh memories">R</button>
-          </div>
-          <div class="memory-form">
-            <input id="memoryInput" placeholder="Add memory for this account" />
-            <button id="addMemoryBtn">Add</button>
-          </div>
-          <div id="memoryList" class="list empty-list">Login to use memories.</div>
-        </section>
+          <footer class="composer-wrap">
+            <div class="quick-toolbar">
+              <button id="uploadShortcutBtn" class="chip-btn" type="button">📎 上传文档</button>
+              <button id="buildShortcutBtn" class="chip-btn" type="button">🧁 构建索引</button>
+              <label class="segmented" aria-label="问答模式">
+                <input type="radio" name="mode" value="rag" checked />
+                <span>RAG</span>
+                <input type="radio" name="mode" value="agent" />
+                <span>Agent</span>
+              </label>
+            </div>
 
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Evaluation</h2>
-            <button id="evaluateBtn" class="primary">Run</button>
-          </div>
-          <div id="evalResult" class="eval-grid"></div>
-        </section>
-      </aside>
+            <form id="chatForm" class="composer">
+              <button id="attachBtn" class="attach-btn" title="上传知识库文档" type="button">📎</button>
+              <textarea id="messageInput" rows="1" placeholder="和 RAG 助手聊点什么吧，输入你的问题..."></textarea>
+              <button class="send-btn" type="submit" aria-label="发送消息">➜</button>
+            </form>
+            <p class="composer-note">AI 生成内容可能存在错误，请结合引用来源判断。</p>
+          </footer>
+        </main>
 
-      <main class="workspace">
-        <section class="toolbar">
-          <div>
-            <h2>Knowledge QA Console</h2>
-            <p>Ask with citations, inspect retrieval evidence, and switch between RAG and Agent mode.</p>
+        <aside id="drawer" class="drawer" aria-label="功能面板">
+          <div class="drawer-head">
+            <div>
+              <span id="drawerEyebrow">Assistant Panel</span>
+              <h2 id="drawerTitle">知识库管理</h2>
+            </div>
+            <button id="drawerCloseBtn" class="circle-btn" type="button" aria-label="关闭面板">×</button>
           </div>
-          <div class="controls">
-            <select id="modeSelect">
-              <option value="rag">RAG</option>
-              <option value="agent">Agent</option>
-            </select>
-            <select id="strategySelect">
-              <option value="semantic">semantic</option>
-              <option value="bm25">bm25</option>
-              <option value="hybrid">hybrid</option>
-              <option value="hybrid_rerank" selected>hybrid_rerank</option>
-            </select>
-            <button id="newConversationBtn">New Chat</button>
-          </div>
-        </section>
 
-        <section id="chatWindow" class="chat-window">
-          <div class="empty-state">
-            <h3>Start a knowledge-base question</h3>
-            <p>Try: 核心数据库多久备份一次？</p>
-          </div>
-        </section>
+          <section id="panel-chat" class="drawer-panel active">
+            <div class="info-card soft-gradient">
+              <strong>今天适合问点什么？</strong>
+              <p>试试上传制度文档、运维手册或项目资料，然后用 RAG / Agent 模式提问。</p>
+            </div>
+            <div class="mini-stat-grid">
+              <div class="mini-stat"><span id="chunkCount">0</span><small>知识块</small></div>
+              <div class="mini-stat"><span id="answerStatus">idle</span><small>回答状态</small></div>
+              <div class="mini-stat"><span id="confidenceBadge">0</span><small>置信度</small></div>
+            </div>
+            <h3>最近引用来源</h3>
+            <div id="sourceList" class="source-list empty-list">还没有引用来源。</div>
+            <h3>Agent 工具调用</h3>
+            <div id="toolLog" class="tool-log empty-list">Agent 模式下会显示工具调用轨迹。</div>
+          </section>
 
-        <form id="chatForm" class="composer">
-          <textarea id="messageInput" rows="3" placeholder="输入企业制度、运维手册、项目信息相关问题..."></textarea>
-          <button class="send-btn" type="submit">Send</button>
-        </form>
-      </main>
+          <section id="panel-history" class="drawer-panel">
+            <div class="panel-actions">
+              <button id="createConversationBtn" class="primary-btn" type="button">新建会话</button>
+              <button id="refreshConversationsBtn" class="soft-btn" type="button">刷新</button>
+            </div>
+            <div id="conversationList" class="conversation-list empty-list">登录后同步历史记录。</div>
+          </section>
 
-      <aside class="inspector">
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Retrieval Evidence</h2>
-            <span id="confidenceBadge" class="pill">confidence 0</span>
-          </div>
-          <div id="sourceList" class="source-list empty-list">No sources yet.</div>
-        </section>
+          <section id="panel-knowledge" class="drawer-panel">
+            <input id="fileInput" type="file" multiple accept=".txt,.md,.csv,.json,.pdf,.docx" class="visually-hidden" />
+            <div id="uploadDropzone" class="upload-card" tabindex="0" role="button">
+              <div class="upload-icon">📎</div>
+              <strong>拖拽文件到这里，或点击上传知识库文档</strong>
+              <p>支持 txt / md / csv / json / pdf / docx</p>
+            </div>
+            <div id="uploadedList" class="uploaded-list empty-list">还没有本次上传记录。</div>
+            <div class="panel-actions">
+              <button id="uploadBtn" class="soft-btn" type="button">上传文档</button>
+              <button id="buildBtn" class="primary-btn" type="button">构建索引</button>
+            </div>
+            <div id="kbStatus" class="info-card">
+              <strong>索引状态</strong>
+              <p>点击健康状态按钮或构建索引后查看知识块数量。</p>
+            </div>
+          </section>
 
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Agent Trace</h2>
-          </div>
-          <pre id="toolLog">{}</pre>
-        </section>
-      </aside>
+          <section id="panel-memory" class="drawer-panel">
+            <div class="memory-form">
+              <textarea id="memoryInput" rows="3" placeholder="写下一条长期记忆，例如：用户更关注混合检索和引用来源展示"></textarea>
+              <button id="addMemoryBtn" class="primary-btn" type="button">新增记忆</button>
+            </div>
+            <button id="refreshMemoriesBtn" class="soft-btn" type="button">刷新记忆</button>
+            <div id="memoryList" class="memory-list empty-list">登录后可管理长期记忆。</div>
+          </section>
+
+          <section id="panel-evaluate" class="drawer-panel">
+            <div class="panel-actions vertical-actions">
+              <button id="evaluateBtn" class="primary-btn" type="button">Run Evaluation</button>
+              <button id="compareBtn" class="soft-btn" type="button">Compare Strategies</button>
+              <button id="reportBtn" class="soft-btn" type="button">生成 Markdown 报告</button>
+            </div>
+            <div id="evalMetrics" class="metrics-grid"></div>
+            <div id="evalResult" class="eval-table empty-list">还没有评估结果。</div>
+            <details id="reportBox" class="report-box hidden">
+              <summary>查看评估报告</summary>
+              <pre id="reportContent"></pre>
+            </details>
+          </section>
+
+          <section id="panel-settings" class="drawer-panel">
+            <div class="settings-list">
+              <div><span>API Base URL</span><strong id="apiBaseStatus">由后端 .env 管理</strong></div>
+              <div><span>LLM 状态</span><strong id="llmStatus">未检测</strong></div>
+              <div><span>Embedding Provider</span><strong id="embeddingProvider">local / env</strong></div>
+              <div><span>Vector Backend</span><strong id="vectorBackend">local</strong></div>
+              <div><span>Retrieval Threshold</span><strong id="thresholdStatus">由后端配置</strong></div>
+              <div><span>Search Strategy</span><strong id="strategyStatus">hybrid_rerank</strong></div>
+            </div>
+            <button id="llmTestBtn" class="soft-btn full" type="button">检测 LLM 状态</button>
+            <h3>主题切换</h3>
+            <div class="theme-grid">
+              <button class="theme-option" data-theme="pink" type="button"><span class="swatch pink"></span>粉色治愈</button>
+              <button class="theme-option" data-theme="tech" type="button"><span class="swatch tech"></span>蓝紫科技</button>
+              <button class="theme-option" data-theme="white" type="button"><span class="swatch white"></span>简洁白色</button>
+            </div>
+          </section>
+        </aside>
+      </div>
     </div>
 
     <div id="authModal" class="modal hidden" aria-hidden="true">
       <div class="modal-backdrop" id="authCloseLayer"></div>
       <section class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
-        <div class="panel-head">
-          <div>
-            <h2 id="authTitle">Account Access</h2>
-            <p>Use an internal demo account to sync conversations and memory.</p>
-          </div>
-          <button id="authCloseBtn" class="icon-btn" title="Close">X</button>
+        <button id="authCloseBtn" class="circle-btn modal-close" type="button" aria-label="关闭登录窗口">×</button>
+        <div class="auth-hero">
+          <div class="brand-avatar large">🤖</div>
+          <h2 id="authTitle">欢迎回来呀</h2>
+          <p>登录后可以同步历史会话、长期记忆和评估记录。</p>
         </div>
-        <label>
-          Username
-          <input id="username" placeholder="username or email" autocomplete="username" />
-        </label>
-        <label>
-          Password
-          <input id="password" placeholder="password" type="password" autocomplete="current-password" />
-        </label>
-        <div class="button-row modal-actions">
-          <button id="registerBtn">Register</button>
-          <button id="loginBtn" class="primary">Login</button>
+        <label>用户名<input id="username" placeholder="请输入用户名" autocomplete="username" /></label>
+        <label>密码<input id="password" placeholder="请输入密码" type="password" autocomplete="current-password" /></label>
+        <div class="modal-actions">
+          <button id="registerBtn" class="soft-btn" type="button">注册</button>
+          <button id="loginBtn" class="primary-btn" type="button">登录</button>
         </div>
       </section>
     </div>
 
+    <div id="toastRoot" class="toast-root" aria-live="polite"></div>
     <script src="/static/app.js"></script>
   </body>
 </html>

@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN python scripts/seed_demo_docs.py && python scripts/build_index.py
+RUN python scripts/seed_demo_docs.py
 
 EXPOSE 8000
 

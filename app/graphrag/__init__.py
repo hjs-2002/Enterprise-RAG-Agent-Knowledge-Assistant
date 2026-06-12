@@ -1,0 +1,1 @@
+﻿"""Optional GraphRAG components."""

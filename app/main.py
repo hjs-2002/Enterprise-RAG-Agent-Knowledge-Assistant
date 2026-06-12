@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import auth, chat, conversations, evaluate, health, ingest, memories, upload
+from app.api import auth, chat, conversations, evaluate, graph, health, ingest, memories, upload
 from app.config import settings
 from app.database import init_db
 
@@ -37,6 +37,7 @@ app.include_router(chat.router)
 app.include_router(conversations.router)
 app.include_router(memories.router)
 app.include_router(evaluate.router)
+app.include_router(graph.router)
 
 
 @app.on_event("startup")

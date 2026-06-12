@@ -59,6 +59,9 @@ class SearchResult(BaseModel):
             "source": self.source,
             "file_type": self.file_type,
             "metadata": self.metadata,
+            "source_type": self.metadata.get("source_type", "vector"),
+            "relation_path": self.metadata.get("relation_path"),
+            "community_id": self.metadata.get("community_id"),
         }
 
 
