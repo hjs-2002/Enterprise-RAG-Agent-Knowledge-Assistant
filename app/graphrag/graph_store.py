@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.config import settings
@@ -169,18 +170,73 @@ class Neo4jGraphStore:
         return self._query(query, {"entity_key": normalize_entity_name(entity_name), "entity_name": entity_name})
 
     def search_entities_by_keyword(self, query: str, top_k: int = 8) -> list[dict[str, Any]]:
-        tokens = [token for token in query.replace("？", " ").replace("?", " ").split() if token]
-        keyword = max(tokens, key=len) if tokens else query
+        terms = self._query_terms(query)
         return self._query(
             """
             MATCH (e:Entity)
-            WHERE e.name CONTAINS $keyword OR e.normalized_name CONTAINS $normalized
+            WHERE any(term IN $terms WHERE toLower(e.name) CONTAINS toLower(term)
+               OR e.normalized_name CONTAINS toLower(term))
             RETURN e.name AS name, e.normalized_name AS normalized_name, e.entity_type AS entity_type, e.source_count AS source_count
             ORDER BY e.source_count DESC
             LIMIT $top_k
             """,
-            {"keyword": keyword, "normalized": normalize_entity_name(keyword), "top_k": top_k},
+            {"terms": terms, "top_k": top_k},
         )
+
+    def _query_terms(self, query: str) -> list[str]:
+        raw = (query or "").strip()
+        terms: list[str] = []
+        if raw:
+            terms.append(raw)
+        domain_terms = [
+            "数据库",
+            "备份",
+            "运维",
+            "系统",
+            "安全",
+            "生产",
+            "告警",
+            "恢复",
+            "RPO",
+            "RTO",
+            "VPN",
+            "MFA",
+        ]
+        terms.extend(term for term in domain_terms if term.lower() in raw.lower())
+        terms.extend(re.findall(r"[A-Za-z][A-Za-z0-9_\-]{1,}", raw))
+        cjk_segments = re.findall(r"[\u4e00-\u9fa5]{2,}", raw)
+        stopwords = {"哪些", "有关", "什么", "如何", "主要", "整体", "总结", "策略", "情况"}
+        for segment in cjk_segments:
+            if segment not in stopwords:
+                terms.append(segment)
+            for size in range(min(6, len(segment)), 1, -1):
+                for start in range(0, len(segment) - size + 1):
+                    part = segment[start : start + size]
+                    if part not in stopwords:
+                        terms.append(part)
+        synonyms = {
+            "数据库": ["database", "databases", "core databases", "核心数据库"],
+            "备份": ["backup", "backups", "restore", "recovery", "RPO", "RTO"],
+            "运维": ["it operations", "operations", "ops"],
+            "系统": ["system", "systems", "service", "services"],
+            "安全": ["security", "access control", "mfa", "vpn"],
+            "生产": ["production", "production service"],
+            "告警": ["alert", "alerts", "monitoring"],
+        }
+        for term in list(terms):
+            for key, values in synonyms.items():
+                if key in term:
+                    terms.extend(values)
+        seen = set()
+        output = []
+        for term in terms:
+            normalized = normalize_entity_name(term)
+            if len(normalized) < settings.graph_entity_min_len or normalized in seen:
+                continue
+            seen.add(normalized)
+            output.append(term)
+        output.sort(key=lambda item: (0 if item in domain_terms else 1, len(item)))
+        return output[:80] or [raw]
 
     def get_chunk_sources_by_entities(self, entity_names: list[str]) -> list[dict[str, Any]]:
         keys = [normalize_entity_name(name) for name in entity_names]
